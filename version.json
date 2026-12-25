@@ -1,14 +1,14 @@
 {
-  "version": "1.0.390",
-  "latestCode": 390,
-  "latestName": "1.0.390",
-  "apkUrl": "https://github.com/shinra420070186-crypto/trk-goat-updates/releases/download/v1.0.390/TRK-GOAT-v1.0.390.apk",
-  "apkSha256": "c5706e0bc501c9d9cc0a9fe7a3fee1bb045d1a4f564308d5e7455ec3963adb5a",
+  "version": "1.0.391",
+  "latestCode": 391,
+  "latestName": "1.0.391",
+  "apkUrl": "https://github.com/shinra420070186-crypto/trk-goat-updates/releases/download/v1.0.391/TRK-GOAT-v1.0.391.apk",
+  "apkSha256": "ee766b36cfd5936dd9f267659d35e003662dd7089f1b2a929cb961e8499d8c1d",
   "apkSize": 66200211,
-  "baseCode": 389,
-  "patchUrl": "https://raw.githubusercontent.com/shinra420070186-crypto/trk-goat-updates/main/patches/v389-to-v390.patch",
-  "patchMirrorUrl": "https://github.com/shinra420070186-crypto/trk-goat-updates/releases/download/v1.0.390/v389-to-v390.patch",
-  "patchSha256": "0548f3d9de47b5169bb8653c5272978c9c991ceb876d423e1f26648135678b2e",
-  "patchSize": 358941,
-  "fullApkUrl": "https://github.com/shinra420070186-crypto/trk-goat-updates/releases/download/v1.0.390/TRK-GOAT-v1.0.390.apk"
+  "baseCode": 390,
+  "patchUrl": "https://raw.githubusercontent.com/shinra420070186-crypto/trk-goat-updates/main/patches/v390-to-v391.patch",
+  "patchMirrorUrl": "https://github.com/shinra420070186-crypto/trk-goat-updates/releases/download/v1.0.391/v390-to-v391.patch",
+  "patchSha256": "adc48db6f1b1579fe359433a3e9fbd747188dbb367b042fca316c53420251cf4",
+  "patchSize": 295734,
+  "fullApkUrl": "https://github.com/shinra420070186-crypto/trk-goat-updates/releases/download/v1.0.391/TRK-GOAT-v1.0.391.apk"
 }
