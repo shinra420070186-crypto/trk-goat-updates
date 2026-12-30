@@ -1,0 +1,127 @@
+name: Publish verified TRK GOAT 402
+on:
+  push:
+    branches: [codex-402-release-staging]
+    paths: [READY]
+permissions:
+  contents: write
+concurrency:
+  group: trk-goat-402-release
+  cancel-in-progress: false
+jobs:
+  publish:
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+    steps:
+      - uses: actions/checkout@v4
+      - name: Assemble verified public release files
+        shell: bash
+        run: |
+          set -euo pipefail
+          test "$GITHUB_REPOSITORY" = shinra420070186-crypto/trk-goat-updates
+          test "$(cat READY)" = 402
+          dir="$RUNNER_TEMP/trk-release"
+          mkdir -p "$dir"
+          for f in TRK-GOAT-v1.0.402.apk v401-to-v402.patch; do
+            cat "$f"/part-* > "$dir/$f"
+          done
+          cp candidate-version.json "$dir/version.json"
+          git fetch origin main
+          git show origin/main:version.json > "$RUNNER_TEMP/previous.json"
+          python3 - "$dir" "$RUNNER_TEMP/previous.json" <<'PY'
+          import hashlib,json,pathlib,sys
+          d=pathlib.Path(sys.argv[1]); m=json.loads((d/'version.json').read_text()); old=json.loads(pathlib.Path(sys.argv[2]).read_text())
+          assert m['latestCode']==402 and m['baseCode']==401 and m['latestName']=='1.0.402'
+          assert hashlib.sha256((d/'version.json').read_bytes()).hexdigest()=='faebc5a9ab35fc9085c77f978b995b8ad8b11e32831434aeb6d3e2f1b9c71ce4'
+          assert m['apkSha256']=='be4780b6cd604808096258bca6e17f79f3112da7ecba42706eb0d09b62fb2541' and m['patchSha256']=='fabef8a016416a72134f0f5f052266472e3ea699efb03b7e92237e26301c0412'
+          assert old['latestCode']==401 and old['apkSha256']==m['baseApkSha256']
+          release='https://github.com/shinra420070186-crypto/trk-goat-updates/releases/download/v1.0.402/'
+          raw='https://raw.githubusercontent.com/shinra420070186-crypto/trk-goat-updates/main/patches/'
+          apk=d/'TRK-GOAT-v1.0.402.apk'; patch=d/'v401-to-v402.patch'
+          assert m['patchUrl']==raw+patch.name and m['patchMirrorUrl']==release+patch.name
+          assert m['fullApkUrl']==m['apkUrl']==release+apk.name
+          for f,h,n,magic in [(apk,m['apkSha256'],m['apkSize'],b'PK\x03\x04'),(patch,m['patchSha256'],m['patchSize'],b'BSDIFF40')]:
+              data=f.read_bytes()
+              assert data.startswith(magic) and len(data)==n and hashlib.sha256(data).hexdigest()==h
+          print('Both staged release assets exactly match the verified signed candidate metadata.')
+          PY
+      - name: Create draft and verify asset uploads
+        shell: bash
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          set -euo pipefail
+          dir="$RUNNER_TEMP/trk-release"
+          if gh release view v1.0.402 --repo "$GITHUB_REPOSITORY" >/dev/null 2>&1; then
+            echo 'A v1.0.402 release already exists; validate, do not overwrite.'
+          else
+            gh release create v1.0.402 "$dir/TRK-GOAT-v1.0.402.apk" "$dir/v401-to-v402.patch" --repo "$GITHUB_REPOSITORY" --target main --title 'TRK GOAT 1.0.402' --notes 'Redesigned recycle bin with per-workout countdown rings, compact row spacing, an orange Restore button, and a clean empty state. Existing seven-day retention, saved workouts and splits are preserved.' --draft
+          fi
+          mkdir -p "$RUNNER_TEMP/upload-check"
+          gh release download v1.0.402 --repo "$GITHUB_REPOSITORY" --dir "$RUNNER_TEMP/upload-check" --pattern 'TRK-GOAT-v1.0.402.apk' --pattern 'v401-to-v402.patch'
+          cmp "$dir/TRK-GOAT-v1.0.402.apk" "$RUNNER_TEMP/upload-check/TRK-GOAT-v1.0.402.apk"
+          cmp "$dir/v401-to-v402.patch" "$RUNNER_TEMP/upload-check/v401-to-v402.patch"
+          gh release edit v1.0.402 --repo "$GITHUB_REPOSITORY" --draft=false
+      - name: Publish raw patch while leaving v401 manifest unchanged
+        shell: bash
+        run: |
+          set -euo pipefail
+          git config user.name "TRK GOAT release"
+          git config user.email "trk-goat-build@users.noreply.github.com"
+          git fetch origin main
+          git worktree add --detach "$RUNNER_TEMP/public-main" origin/main
+          cd "$RUNNER_TEMP/public-main"
+          python3 -c 'import json; assert json.load(open("version.json"))["latestCode"]==401'
+          mkdir -p patches
+          if [ -e patches/v401-to-v402.patch ]; then
+            cmp patches/v401-to-v402.patch "$RUNNER_TEMP/trk-release/v401-to-v402.patch"
+          else
+            cp "$RUNNER_TEMP/trk-release/v401-to-v402.patch" patches/
+            git add patches/v401-to-v402.patch
+            git commit -m 'Add verified v401 to v402 update patch'
+            git push origin HEAD:refs/heads/main
+          fi
+      - name: Independently verify all public download links and hashes
+        shell: bash
+        run: |
+          set -euo pipefail
+          python3 - "$RUNNER_TEMP/trk-release/version.json" <<'PY'
+          import hashlib,json,sys,time,urllib.request
+          m=json.load(open(sys.argv[1]))
+          for field,h,size,magic in [('patchUrl','patchSha256','patchSize',b'BSDIFF40'),('patchMirrorUrl','patchSha256','patchSize',b'BSDIFF40'),('fullApkUrl','apkSha256','apkSize',b'PK\x03\x04')]:
+              for attempt in range(12):
+                  try:
+                      # Anonymous request: no GitHub token or auth header.
+                      req=urllib.request.Request(m[field],headers={'User-Agent':'TRK-GOAT-release-verifier','Cache-Control':'no-cache'})
+                      with urllib.request.urlopen(req,timeout=90) as r:
+                          assert r.status==200; data=r.read(m[size]+1)
+                      assert data.startswith(magic) and len(data)==m[size] and hashlib.sha256(data).hexdigest()==m[h]
+                      print(field,'200',len(data),m[h],flush=True)
+                      break
+                  except Exception as e:
+                      if attempt==11: raise
+                      print(field,'retry',type(e).__name__,flush=True);time.sleep(10)
+          PY
+      - name: Publish update metadata last
+        shell: bash
+        run: |
+          set -euo pipefail
+          cd "$RUNNER_TEMP/public-main"
+          test "$(git rev-parse HEAD)" = "$(git ls-remote origin refs/heads/main | cut -f1)"
+          cmp patches/v401-to-v402.patch "$RUNNER_TEMP/trk-release/v401-to-v402.patch"
+          python3 -c 'import json; assert json.load(open("version.json"))["latestCode"]==401'
+          cp "$RUNNER_TEMP/trk-release/version.json" version.json
+          git add version.json
+          git commit -m 'Announce TRK GOAT 1.0.402 after all download checks'
+          git push origin HEAD:refs/heads/main
+      - name: Verify live manifest anonymously
+        shell: bash
+        run: |
+          set -euo pipefail
+          for i in $(seq 1 18); do
+            if curl --fail --silent --show-error --location -H 'Cache-Control: no-cache' https://raw.githubusercontent.com/shinra420070186-crypto/trk-goat-updates/main/version.json -o "$RUNNER_TEMP/manifest-live.json" && cmp "$RUNNER_TEMP/manifest-live.json" "$RUNNER_TEMP/trk-release/version.json"; then
+              echo 'LIVE: exact verified version.json and all three verified assets.'; exit 0
+            fi
+            sleep 10
+          done
+          exit 1
